@@ -3,8 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Marcador FFG - Control Remoto Total</title>
-    <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+    <title>Marcador FFG - Firebase Cloud</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         
@@ -36,7 +37,7 @@
             text-shadow: 1px 1px 2px rgba(0,0,0,0.8); white-space: nowrap;
         }
 
-        /* PANEL DE CONTROL (CELULAR / TABLET / MONITOR) */
+        /* PANEL DE CONTROL (CELULAR / MONITOR) */
         #control-panel {
             display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
             background: #121214; color: #fff; padding: 15px;
@@ -65,7 +66,7 @@
         .score-num { font-size: 32px; font-weight: bold; min-width: 50px; text-align: center; }
         .btn-util { width: 100%; padding: 14px; font-weight: bold; text-transform: uppercase; font-size: 13px; margin-top: 10px; border: none; border-radius: 6px; cursor: pointer; color: white; }
         
-        .status-bar { text-align: center; font-size: 12px; color: #888; margin-top: 10px; font-style: italic; }
+        .status-bar { text-align: center; font-size: 12px; color: #28a745; margin-top: 10px; font-style: italic; font-weight: bold; }
     </style>
 </head>
 <body>
@@ -84,7 +85,7 @@
 
     <div id="control-panel">
         <div class="panel-wrap">
-            <div class="panel-title">CONTROL REMOTO MULTIDISPOSITIVO</div>
+            <div class="panel-title">CONTROL EN LA NUBE GOOGLE</div>
             
             <div class="box center-box">
                 <label>Fase o Tipo de Juego</label>
@@ -107,66 +108,74 @@
                 <div class="score-actions">
                     <button class="btn btn-minus" onclick="changeScore(2, -1)">-</button>
                     <div class="score-num" id="lblScore2">3</div>
-                    <button class="btn-plus" onclick="changeScore(2, 1)">+</button>
+                    <button class="btn btn-plus" onclick="changeScore(2, 1)">+</button>
                 </div>
             </div>
             
             <button class="btn-util" style="background:#f0ad4e;" onclick="swapSides()">🔄 Cambiar Lados</button>
             <button class="btn-util" style="background:#d9534f;" onclick="resetAll()">❌ Resetear Todo</button>
-            <div class="status-bar" id="status">Conectando a la nube...</div>
+            <div class="status-bar" id="status">☁️ Conectado a la Red Global</div>
         </div>
     </div>
 
     <script>
+        // Configuración de la base de datos pública en tiempo real de Firebase
+        const firebaseConfig = {
+            databaseURL: "https://marcador-ffg-default-rtdb.firebaseio.com/"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        // IMPORTANTE: Cambia 'mi_sala_torneo' por tu propio nombre único (ej. tu nick de Twitch)
+        // para que nadie interfiera con tus puntajes.
+        const MI_SALA = "torneo_doble_s_peru"; 
+
         let s1 = 0, s2 = 3;
         const isControlMode = window.location.search.includes('control');
         
-        // Sala única basada en tu nombre de usuario para que nadie se meta en tu marcador
-        // Reemplaza 'mi-sala-tekken-unica' por lo que quieras si quieres más privacidad
-        const ROOM_ID = "tk8-sala-marcador-ffg-global"; 
-
         if (isControlMode) {
             document.body.classList.add('control-mode');
         }
 
-        // Conexión P2P automática en la nube
-        const peer = new Peer(isControlMode ? null : ROOM_ID);
-        let conn = null;
-
-        if (isControlMode) {
-            // El celular intenta conectarse a la PC (OBS)
-            setTimeout(() => {
-                conn = peer.connect(ROOM_ID);
-                conn.on('open', () => {
-                    document.getElementById('status').textContent = "📱 ¡Conectado al OBS en vivo!";
-                    enviarDatos();
-                });
-            }, 1000);
-        } else {
-            // OBS (PC) se queda esperando la conexión del celular
-            peer.on('connection', (c) => {
-                conn = c;
-                conn.on('data', (data) => {
-                    pintar(data);
-                });
-            });
-        }
-
+        // CONTROLADOR: Envía los datos modificados a la nube
         function enviarDatos() {
+            if (!isControlMode) return;
+            
             const gt = document.getElementById('gameType').value;
             const n1 = document.getElementById('name1').value;
             const n2 = document.getElementById('name2').value;
 
-            document.getElementById('lblScore1').textContent = s1;
-            document.getElementById('lblScore2').textContent = s2;
-
-            const datos = { gameType: gt, name1: n1, score1: s1, name2: n2, score2: s2 };
-            
-            if (conn && conn.open) {
-                conn.send(datos); // Manda los datos por internet al OBS al instante
-            }
-            pintar(datos);
+            database.ref(MI_SALA).set({
+                gameType: gt,
+                name1: n1, score1: s1,
+                name2: n2, score2: s2
+            });
         }
+
+        // RECEPTOR (Tanto celular como OBS escuchan la nube en vivo)
+        database.ref(MI_SALA).on('value', (snapshot) => {
+            const data = snapshot.val();
+            if (data) {
+                s1 = data.score1;
+                s2 = data.score2;
+                
+                // Actualiza los elementos del Overlay (OBS)
+                document.getElementById('viewGameType').textContent = data.gameType;
+                document.getElementById('viewName1').textContent = data.name1;
+                document.getElementById('viewScore1').textContent = data.score1;
+                document.getElementById('viewName2').textContent = data.name2;
+                document.getElementById('viewScore2').textContent = data.score2;
+
+                // Sincroniza los valores en el panel de control (Celular)
+                if (isControlMode) {
+                    document.getElementById('gameType').value = data.gameType;
+                    document.getElementById('name1').value = data.name1;
+                    document.getElementById('name2').value = data.name2;
+                    document.getElementById('lblScore1').textContent = data.score1;
+                    document.getElementById('lblScore2').textContent = data.score2;
+                }
+            }
+        });
 
         function changeScore(player, val) {
             if (player === 1 && s1 + val >= 0) s1 += val;
@@ -182,15 +191,6 @@
         }
 
         function resetAll() { s1 = 0; s2 = 0; enviarDatos(); }
-
-        function pintar(data) {
-            if(!data) return;
-            document.getElementById('viewGameType').textContent = data.gameType;
-            document.getElementById('viewName1').textContent = data.name1;
-            document.getElementById('viewScore1').textContent = data.score1;
-            document.getElementById('viewName2').textContent = data.name2;
-            document.getElementById('viewScore2').textContent = data.score2;
-        }
     </script>
 </body>
 </html>
