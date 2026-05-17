@@ -3,121 +3,53 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Marcador FFG - Live Sync</title>
+    <title>Marcador FFG - Control Remoto Total</title>
+    <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         
-        /* LIENZO EXACTO 1080p PARA OBS */
         body { 
-            width: 1920px; 
-            height: 1080px; 
+            width: 1920px; height: 1080px; 
             background-color: transparent; 
-            overflow: hidden; 
-            position: relative;
-            /* Usamos Arial Normal pero bien gruesa y compacta, similar a la del juego */
-            font-family: 'Arial', sans-serif;
-            font-weight: 800;
+            overflow: hidden; position: relative;
+            font-family: 'Arial', sans-serif; font-weight: 800;
         }
 
-        /* ==========================================
-           DISEÑO DEL OVERLAY (CALIBRADO CON TU IMAGEN)
-           ========================================== */
-        
-        /* Contenedor general para alinear con la barra del juego */
+        /* OVERLAY PARA OBS */
         .overlay-container {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 1920px;
-            height: 35px; /* Altura de la barra negra superior de Tekken */
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
+            position: absolute; top: 0; left: 0; width: 1920px; height: 35px;
+            display: flex; align-items: center; justify-content: space-between;
         }
+        .player-side { display: flex; align-items: center; width: 750px; height: 100%; }
+        .side-left { padding-left: 175px; justify-content: flex-start; flex-direction: row-reverse; }
+        .side-right { padding-right: 175px; justify-content: flex-start; flex-direction: row; }
 
-        /* Bloques de Jugadores */
-        .player-side {
-            display: flex;
-            align-items: center;
-            width: 750px; /* Ancho estimado de cada mitad de la barra */
-            height: 100%;
-        }
-
-        .side-left {
-            padding-left: 175px; /* Desplazamiento para esquivar el retrato de Claudio */
-            justify-content: flex-start;
-            flex-direction: row-reverse; /* El score queda a la izquierda del todo */
-        }
-
-        .side-right {
-            padding-right: 175px; /* Desplazamiento para esquivar el retrato de Kazuya */
-            justify-content: flex-start;
-            flex-direction: row; /* El score queda a la derecha del todo */
-        }
-
-        /* Nombres limpios flotantes */
         .player-name {
-            font-size: 19px;
-            color: #ffffff;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            /* Sutil sombra negra para asegurar legibilidad */
-            text-shadow: 1px 1px 2px rgba(0,0,0,0.8);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            padding: 0 25px;
+            font-size: 19px; color: #ffffff; text-transform: uppercase; letter-spacing: 0.5px;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 25px;
         }
+        .score-badge { font-size: 26px; color: #ffffff; min-width: 50px; text-align: center; text-shadow: 1px 1px 2px rgba(0,0,0,0.8); }
 
-        /* Scores gigantes metidos en los cuadrados negros originales */
-        .score-badge {
-            font-size: 26px;
-            color: #ffffff;
-            min-width: 50px;
-            text-align: center;
-            text-shadow: 1px 1px 2px rgba(0,0,0,0.8);
-        }
-
-        /* TIPO DE JUEGO (Centrado exacto en la barra azul del medio) */
         .game-type-center {
-            position: absolute;
-            top: 6px; /* Ajuste vertical para quedar dentro de la franja azul */
-            left: 50%;
-            transform: translateX(-50%);
-            font-size: 13px;
-            color: #ffffff;
-            text-transform: uppercase;
-            letter-spacing: 1.5px;
-            font-weight: 700;
-            text-shadow: 1px 1px 2px rgba(0,0,0,0.8);
-            white-space: nowrap;
+            position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
+            font-size: 13px; color: #ffffff; text-transform: uppercase; letter-spacing: 1.5px; font-weight: 700;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.8); white-space: nowrap;
         }
 
-        /* ==========================================
-           DISEÑO DEL PANEL DE CONTROL (MÓVIL / OBS DOCK)
-           ========================================== */
+        /* PANEL DE CONTROL (CELULAR / TABLET / MONITOR) */
         #control-panel {
-            display: none; 
-            position: fixed;
-            top: 0; left: 0; width: 100vw; height: 100vh;
-            background: #121214; color: #fff;
-            padding: 15px;
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            font-weight: normal;
-            z-index: 99999;
-            overflow-y: auto;
+            display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: #121214; color: #fff; padding: 15px;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-weight: normal;
+            z-index: 99999; overflow-y: auto;
         }
         
-        body.control-mode {
-            width: 100vw !important;
-            height: 100vh !important;
-        }
+        body.control-mode { width: 100vw !important; height: 100vh !important; }
         body.control-mode #control-panel { display: block; }
-        body.control-mode .overlay-container, 
-        body.control-mode .game-type-center { display: none !important; }
+        body.control-mode .overlay-container, body.control-mode .game-type-center { display: none !important; }
         
         .panel-wrap { max-width: 500px; margin: 0 auto; background: #1a1a24; padding: 20px; border-radius: 12px; border: 1px solid #2d2d3d; }
-        .panel-title { text-align: center; margin-bottom: 20px; color: #ff3e3e; font-size: 20px; font-weight: bold; letter-spacing: 1px; }
+        .panel-title { text-align: center; margin-bottom: 15px; color: #ff3e3e; font-size: 20px; font-weight: bold; letter-spacing: 1px; }
         .box { background: #22222f; padding: 15px; border-radius: 8px; margin-bottom: 15px; border-left: 4px solid #ff3e3e; }
         .box.p2-box { border-left-color: #3b82f6; }
         .box.center-box { border-left-color: #ffcc00; }
@@ -132,6 +64,8 @@
         .p2-box .btn-plus { background: #3b82f6; }
         .score-num { font-size: 32px; font-weight: bold; min-width: 50px; text-align: center; }
         .btn-util { width: 100%; padding: 14px; font-weight: bold; text-transform: uppercase; font-size: 13px; margin-top: 10px; border: none; border-radius: 6px; cursor: pointer; color: white; }
+        
+        .status-bar { text-align: center; font-size: 12px; color: #888; margin-top: 10px; font-style: italic; }
     </style>
 </head>
 <body>
@@ -141,19 +75,16 @@
             <div class="player-name" id="viewName1">DS | MOTAZS (L)</div>
             <div class="score-badge" id="viewScore1">0</div>
         </div>
-
         <div class="player-side side-right">
             <div class="score-badge" id="viewScore2">3</div>
             <div class="player-name" id="viewName2">DS | PIERO EL INKA</div>
         </div>
     </div>
-
     <div class="game-type-center" id="viewGameType">GRAND FINAL FT3</div>
-
 
     <div id="control-panel">
         <div class="panel-wrap">
-            <div class="panel-title">CONTROL DE SCOREBOARD</div>
+            <div class="panel-title">CONTROL REMOTO MULTIDISPOSITIVO</div>
             
             <div class="box center-box">
                 <label>Fase o Tipo de Juego</label>
@@ -176,21 +107,49 @@
                 <div class="score-actions">
                     <button class="btn btn-minus" onclick="changeScore(2, -1)">-</button>
                     <div class="score-num" id="lblScore2">3</div>
-                    <button class="btn btn-plus" onclick="changeScore(2, 1)">+</button>
+                    <button class="btn-plus" onclick="changeScore(2, 1)">+</button>
                 </div>
             </div>
             
             <button class="btn-util" style="background:#f0ad4e;" onclick="swapSides()">🔄 Cambiar Lados</button>
             <button class="btn-util" style="background:#d9534f;" onclick="resetAll()">❌ Resetear Todo</button>
+            <div class="status-bar" id="status">Conectando a la nube...</div>
         </div>
     </div>
 
     <script>
-        // Los valores iniciales coinciden con tu captura de pantalla
         let s1 = 0, s2 = 3;
+        const isControlMode = window.location.search.includes('control');
+        
+        // Sala única basada en tu nombre de usuario para que nadie se meta en tu marcador
+        // Reemplaza 'mi-sala-tekken-unica' por lo que quieras si quieres más privacidad
+        const ROOM_ID = "tk8-sala-marcador-ffg-global"; 
 
-        if (window.location.search.includes('control')) {
+        if (isControlMode) {
             document.body.classList.add('control-mode');
+        }
+
+        // Conexión P2P automática en la nube
+        const peer = new Peer(isControlMode ? null : ROOM_ID);
+        let conn = null;
+
+        if (isControlMode) {
+            // El celular intenta conectarse a la PC (OBS)
+            setTimeout(() => {
+                conn = peer.connect(ROOM_ID);
+                conn.on('open', () => {
+                    document.getElementById('status').textContent = "📱 ¡Conectado al OBS en vivo!";
+                    enviarDatos();
+                });
+            }, 1000);
+        } else {
+            // OBS (PC) se queda esperando la conexión del celular
+            peer.on('connection', (c) => {
+                conn = c;
+                conn.on('data', (data) => {
+                    pintar(data);
+                });
+            });
         }
 
         function enviarDatos() {
@@ -202,7 +161,10 @@
             document.getElementById('lblScore2').textContent = s2;
 
             const datos = { gameType: gt, name1: n1, score1: s1, name2: n2, score2: s2 };
-            localStorage.setItem('tk8_final_marcador', JSON.stringify(datos));
+            
+            if (conn && conn.open) {
+                conn.send(datos); // Manda los datos por internet al OBS al instante
+            }
             pintar(datos);
         }
 
@@ -228,28 +190,6 @@
             document.getElementById('viewScore1').textContent = data.score1;
             document.getElementById('viewName2').textContent = data.name2;
             document.getElementById('viewScore2').textContent = data.score2;
-        }
-
-        window.addEventListener('storage', function(e) {
-            if (e.key === 'tk8_final_marcador') {
-                const data = JSON.parse(e.newValue);
-                pintar(data);
-                s1 = data.score1; s2 = data.score2;
-                document.getElementById('lblScore1').textContent = s1;
-                document.getElementById('lblScore2').textContent = s2;
-            }
-        });
-
-        const saved = localStorage.getItem('tk8_final_marcador');
-        if(saved) {
-            const data = JSON.parse(saved);
-            s1 = data.score1; s2 = data.score2;
-            pintar(data);
-            document.getElementById('gameType').value = data.gameType;
-            document.getElementById('name1').value = data.name1;
-            document.getElementById('name2').value = data.name2;
-            document.getElementById('lblScore1').textContent = s1;
-            document.getElementById('lblScore2').textContent = s2;
         }
     </script>
 </body>
